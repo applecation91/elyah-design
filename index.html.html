@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Elyah Design - Expenses, Income & Reports Tracker</title>
+    <!-- Offline Fallback Engine for Excel Generation -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <style>
+        :root {
+            --primary: #2c3e50;
+            --secondary: #18bc9c;
+            --danger: #e74c3c;
+            --warning: #f39c12;
+            --info: #3498db;
+            --purple: #9b59b6;
+            --light: #ecf0f1;
+            --dark: #34495e;
+            --excel-green: #27ae60;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            background-color: #f5f6fa;
+            color: var(--dark);
+            padding: 20px;
+        }
+
+        header {
+            background-color: var(--primary);
+            color: white;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .logo h1 { font-size: 24px; letter-spacing: 2px; text-transform: uppercase; }
+        .logo span { font-size: 12px; color: var(--secondary); display: block; }
+
+        /* Dashboard Styles */
+        .dashboard {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 25px;
+        }
+
+        .card {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+            border-left: 5px solid var(--primary);
+        }
+
+        .card.balance { border-left-color: var(--secondary); }
+        .card.expense { border-left-color: var(--danger); }
+        .card.income { border-left-color: var(--info); }
+        .card.return { border-left-color: var(--purple); }
+
+        .card h3 { font-size: 14px; color: #7f8c8d; text-transform: uppercase; margin-bottom: 5px; }
+        .card .amount { font-size: 22px; font-weight: bold; }
+
+        /* Reporting Filter Box */
+        .report-filter-box {
+            background: white;
+            padding: 15px 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+            margin-bottom: 20px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            align-items: center;
+        }
+
+        .report-filter-box h3 { font-size: 15px; color: var(--primary); width: 100%; margin-bottom: -5px; }
+
+        .filter-group { display: flex; align-items: center; gap: 8px; }
+        .filter-group label { font-size: 13px; font-weight: bold; }
+        .filter-group input, .filter-group select { padding: 6px 10px; border: 1px solid #ccc; border-radius: 4px; font-size: 13px; }
+
+        .btn-print { background-color: #34495e; color: white; width: auto; padding: 8px 18px; font-size: 13px; border-radius: 4px; }
+        .btn-print:hover { background-color: #1a252f; }
+        
+        .btn-excel { background-color: var(--excel-green); color: white; width: auto; padding: 8px 18px; font-size: 13px; border-radius: 4px; }
+        .btn-excel:hover { background-color: #219653; }
+
+        /* Form and Layout */
+        .main-layout { display: grid; grid-template-columns: 1fr 2fr; gap: 20px; }
+        @media (max-width: 1100px) { .main-layout { grid-template-columns: 1fr; } }
+
+        .form-container { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); height: fit-content; }
+        .form-container h2 { margin-bottom: 15px; font-size: 18px; border-bottom: 2px solid var(--light); padding-bottom: 10px; }
+        .form-group { margin-bottom: 12px; }
+        .form-group label { display: block; margin-bottom: 5px; font-size: 13px; font-weight: 600; }
+        .form-group input, .form-group select { width: 100%; padding: 8px 10px; border: 1px solid #ccc; border-radius: 4px; font-size: 14px; }
+
+        .radio-group { display: flex; flex-direction: column; gap: 8px; margin-bottom: 15px; background: #fdfefe; padding: 10px; border: 1px dashed #cbd5e1; border-radius: 6px; }
+        .radio-group label { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: bold; cursor: pointer; }
+
+        button { width: 100%; padding: 10px; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; transition: background 0.2s; }
+        .btn-submit { background-color: var(--secondary); color: white; }
+        .btn-submit:hover { background-color: #16a085; }
+        .btn-cancel { background-color: #95a5a6; color: white; margin-top: 5px; display: none;}
+
+        /* Table Area */
+        .table-container { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; text-align: left; }
+        th, td { padding: 10px 12px; border-bottom: 1px solid var(--light); }
+        th { background-color: var(--primary); color: white; }
+        tr:hover { background-color: #f9f9f9; }
+        tr.summary-row { background-color: #eaeded !important; font-weight: bold; border-top: 2px solid var(--primary); border-bottom: 2px solid var(--primary); }
+
+        .badge { padding: 3px 6px; border-radius: 4px; font-size: 11px; font-weight: bold; color: white; }
+        .badge.expense { background-color: var(--danger); }
+        .badge.income { background-color: #3498db; }
+        .badge.return { background-color: var(--purple); }
+
+        .btn-action { padding: 4px 8px; font-size: 11px; width: auto; display: inline-block; margin-right: 2px; border-radius: 3px; }
+        .btn-edit { background-color: var(--warning); color: white; }
+        .btn-delete { background-color: var(--danger); color: white; }
+        .negative-text { color: var(--danger); font-weight: bold; }
+
+        /* Local Print Formatting Engine */
+        @media print {
+            body { background: white; padding: 0; }
+            .form-container, .report-filter-box, .btn-action, header div:last-child { display: none !important; }
+            .main-layout { grid-template-columns: 1fr; }
+            .table-container { box-shadow: none; padding: 0; }
+            th { background-color: #2c3e50 !important; color: white !important; -webkit-print-color-adjust: exact; }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="logo">
+            <h1>ELYAH DESIGN</h1>
+            <span>Warehouse, Dubai & Abu Dhabi Outlets</span>
+        </div>
+        <div>
+            <strong>Currency: AED</strong>
+        </div>
+    </header>
+
+    <!-- Range & Period Filter Engine -->
+    <div class="report-filter-box">
+        <h3>📊 Report Statement Filter Engine</h3>
+        <div class="filter-group">
+            <label for="report-preset">Preset Range:</label>
+            <select id="report-preset" onchange="applyPresetRange()">
+                <option value="all">All Dates History</option>
+                <option value="weekly">This Week (Last 7 Days)</option>
+                <option value="monthly">This Month (Current Month)</option>
+                <option value="yearly">This Year (2026)</option>
+                <option value="custom">Custom Specified Range</option>
+            </select>
+        </div>
+        <div class="filter-group">
+            <label for="start-filter">From Date:</label>
+            <input type="date" id="start-filter" onchange="triggerManualDateChange()">
+        </div>
+        <div class="filter-group">
+            <label for="end-filter">To Date:</label>
+            <input type="date" id="end-filter" onchange="triggerManualDateChange()">
+        </div>
+        <button type="button" class="btn-excel" onclick="exportLedgerToExcel()"> Excel Download</button>
+        <button type="button" class="btn-print" onclick="window.print()">🖨️ Print Statement PDF</button>
+    </div>
+
+    <!-- KPI Summary Dashboard Blocks -->
+    <div class="dashboard">
+        <div class="card balance">
+            <h3>Net Available Cash/Fund</h3>
+            <div class="amount" id="dash-net">0.00 AED</div>
+        </div>
+        <div class="card income">
+            <h3>Total Owner Funding</h3>
+            <div class="amount" id="dash-income">0.00 AED</div>
+        </div>
+        <div class="card expense">
+            <h3>Total Pure Expenses</h3>
+            <div class="amount" id="dash-expense">0.00 AED</div>
+        </div>
+        <div class="card return">
+            <h3>Total Returns/Adjustments</h3>
+            <div class="amount" id="dash-return">0.00 AED</div>
+        </div>
+    </div>
+
+    <!-- Active Liquid Pools Dashboard -->
+    <h3 style="margin-bottom: 10px; font-size:16px;">Payment Modes Net Balances (In Selected Range)</h3>
+    <div class="dashboard" style="grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); margin-bottom: 25px;" id="pm-dashboard"></div>
+
+    <div class="main-layout">
+        <!-- Input Control Panel Form -->
+        <div class="form-container">
+            <h2 id="form-title">Add New Entry</h2>
+            <form id="transaction-form">
+                <input type="hidden" id="entry-id">
+                
+                <div class="radio-group">
+                    <label><input type="radio" name="type" value="expense" checked onclick="handleTypeChange()"> 🔴 Expense (Money Paid Out)</label>
+                    <label><input type="radio" name="type" value="income" onclick="handleTypeChange()"> 🔵 Owner Income (Money Received)</label>
+                    <label><input type="radio" name="type" value="return" onclick="handleTypeChange()"> 🟣 Return / Credit Adjustment (Money Got Back)</label>
+                </div>
+
+                <div class="form-group">
+                    <label for="location">Location / Source</label>
+                    <select id="location" required>
+                        <option value="Warehouse">Warehouse</option>
+                        <option value="Dubai Outlet">Dubai Outlet</option>
+                        <option value="Abu Dhabi Outlet">Abu Dhabi Outlet</option>
+                        <option value="General/Owner">General / Owner Fund</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="date">Date</label>
+                    <input type="date" id="date" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="party" id="lbl-party">Supplier Name</label>
+                    <input type="text" id="party" placeholder="e.g., Fabric Supplier" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="item" id="lbl-item">Item Description / Particulars</label>
+                    <input type="text" id="item" placeholder="e.g., Silk Rolls Purchase" required>
+                </div>
+
+                <div class="form-group" id="vat-type-container">
+                    <label for="vat-type" id="lbl-vat">VAT Condition</label>
+                    <select id="vat-type">
+                        <option value="include">Price Includes 5% UAE VAT (Auto-deduct VAT)</option>
+                        <option value="none">No VAT (Salary, Govt. Fees, Non-VAT Return)</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="amount" id="lbl-amount">Total Amount (AED)</label>
+                    <input type="number" id="amount" step="0.01" min="0.01" placeholder="0.00" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="paymode" id="lbl-paymode">Payment Mode</label>
+                    <select id="paymode" required>
+                        <option value="Cash">Cash</option>
+                        <option value="Card Used">Card Used</option>
+                        <option value="Card Withdrawal">Card Withdrawal</option>
+                        <option value="Bank Deposit">Bank Deposit</option>
+                        <option value="Cheque">Cheque</option>
+                        <option value="Credit Card">Credit Card</option>
+                        <option value="Others">Others</option>
+                    </select>
+                </div>
+
+                <button type="submit" class="btn-submit" id="btn-save">Save Entry</button>
+                <button type="button" class="btn-cancel" id="btn-cancel" onclick="resetForm()">Cancel Edit</button>
+            </form>
+        </div>
+
+        <!-- Ledger Presentation Grid -->
+        <div class="table-container">
+            <h2 id="ledger-title" style="font-size: 18px; margin-bottom: 15px;">Transaction Ledger (Elyah Design Accountancy)</h2>
+            <table id="ledger-table">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Type</th>
+                        <th>Location</th>
+                        <th>Supplier/Source</th>
+                        <th>Item Description</th>
+                        <th>Pay Mode</th>
+                        <th>Net Amount</th>
+                        <th>VAT (5%)</th>
+                        <th>Total Amount</th>
+                        <th class="btn-action-col">Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="ledger-body"></tbody>
+                <tfoot id="ledger-footer"></tfoot>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        let entries = JSON.parse(localStorage.getItem('elyah_tracker_entries')) || [];
+        let isEditing = false;
+
+        document.getElementById('date').value = new Date().toISOString().split('T')[0];
+
+        function handleTypeChange() {
+            const type = document.querySelector('input[name="type"]:checked').value;
+            const vatContainer = document.getElementById('vat-type-container');
+            const lblParty = document.getElementById('lbl-party');
+            const lblItem = document.getElementById('lbl-item');
+            const lblAmount = document.getElementById('lbl-amount');
+            const lblPaymode = document.getElementById('lbl-paymode');
+            
+            if (type === 'income') {
+                vatContainer.style.display = 'none';
+                lblParty.innerText = "Received From / Owner Source";
+                lblItem.innerText = "Funding Notes / Description";
+                lblAmount.innerText = "Received Amount (AED)";
+                lblPaymode.innerText = "Payment Received Into Mode";
+            } else if (type === 'return') {
+                vatContainer.style.display = 'block';
+                lblParty.innerText = "Supplier Refunding Name";
+                lblItem.innerText = "Returned Item Reason / Details";
+                lblAmount.innerText = "Refunded / Adjusted Amount (AED)";
+                lblPaymode.innerText = "Payment Refunded To Mode";
+            } else {
+                vatContainer.style.display = 'block';
+                lblParty.innerText = "Supplier Name";
+                lblItem.innerText = "Item Description / Particulars";
+                lblAmount.innerText = "Total Amount (AED)";
+                lblPaymode.innerText = "Payment Mode";
+            }
+        }
+
+        function applyPresetRange() {
+            const preset = document.getElementById('report-preset').value;
+            const startInput = document.getElementById('start-filter');
+            const endInput = document.getElementById('end-filter');
+            const today = new Date();
+
+            if (preset === 'all') {
+                startInput.value = '';
+                endInput.value = '';
+            } else if (preset === 'weekly') {
+                const pastWeek = new Date();
+                pastWeek.setDate(today.getDate() - 7);
+                startInput.value = pastWeek.toISOString().split('T')[0];
+                endInput.value = today.toISOString().split('T')[0];
+            } else if (preset === 'monthly') {
+                const firstDay = new Date(today.getFullYear(), today.getMonth(), 1);
+                const lastDay = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+                startInput.value = firstDay.toISOString().split('T')[0];
+                endInput.value = today.toISOString().split('T')[0];
+            } else if (preset === 'yearly') {
+                startInput.value = today.getFullYear() + "-01-01";
+                endInput.value = today.getFullYear() + "-12-31";
+            }
+            calculateAndRender();
+        }
+
+        function triggerManualDateChange() {
+            document.getElementById('report-preset').value = 'custom';
+            calculateAndRender();
+        }
+
+        document.getElementById('transaction-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const id = document.getElementById('entry-id').value || Date.now().toString();
+            const type = document.querySelector('input[name="type"]:checked').value;
+            const location = document.getElementById('location').value;
+            const date = document.getElementById('date').value;
+            const party = document.getElementById('party').value;
+            const item = document.getElementById('item').value;
+            const totalAmount = parseFloat(document.getElementById('amount').value);
+            const paymode = document.getElementById('paymode').value;
+            const vatType = document.getElementById('vat-type').value;
+
+            let net = totalAmount; let vat = 0;
+            if ((type === 'expense' || type === 'return') && vatType === 'include') {
+                net = totalAmount / 1.05; vat = totalAmount - net;
+            }
+
+            const entryData = { id, type, location, date, party, item, paymode, totalAmount, net: parseFloat(net.toFixed(2)), vat: parseFloat(vat.toFixed(2)) };
+
+            if (isEditing) {
+                entries = entries.map(item => item.id === id ? entryData : item);
+            } else {
+                entries.push(entryData);
+            }
+            entries.sort((a, b) => new Date(a.date) - new Date(b.date));
+            localStorage.setItem('elyah_tracker_entries', JSON.stringify(entries));
+            resetForm();
+            calculateAndRender();
+        });
+
+        function resetForm() {
+            document.getElementById('transaction-form').reset();
+            document.getElementById('entry-id').value = '';
+            document.getElementById('date').value = new Date().toISOString().split('T')[0];
+            isEditing = false;
+            document.getElementById('btn-save').innerText = "Save Entry";
+            document.getElementById('btn-cancel').style.display = "none";
+            handleTypeChange();
+        }
+
+        function editEntry(id) {
+            const entry = entries.find(item => item.id === id);
+            if (!entry) return;
+            isEditing = true;
+            document.getElementById('entry-id').value = entry.id;
+            document.querySelector(`input[name="type"][value="${entry.type}"]`).checked = true;
+            handleTypeChange();
+            document.getElementById('location').value = entry.location;
+            document.getElementById('date').value = entry.date;
+            document.getElementById('party').value = entry.party;
+            document.getElementById('amount').value = entry.totalAmount;
+            document.getElementById('paymode').value = entry.paymode;
+            document.getElementById('item').value = entry.item;
+            document.getElementById('vat-type').value = entry.vat > 0 ? 'include' : 'none';
+            document.getElementById('btn-save').innerText = "Update & Re-calculate Entry";
+            document.getElementById('btn-cancel').style.display = "block";
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function deleteEntry(id) {
+            if(confirm("Delete this transaction entry? Calculations recalculate immediately.")) {
+                entries = entries.filter(item => item.id !== id);
+                localStorage.setItem('elyah_tracker_entries', JSON.stringify(entries));
+                calculateAndRender();
+            }
+        }
+
+        function calculateAndRender() {
+            const startDate = document.getElementById('start-filter').value;
+            const endDate = document.getElementById('end-filter').value;
+            
+            let filteredEntries = entries.filter(item => {
+                if (startDate && item.date < startDate) return false;
+                if (endDate && item.date > endDate) return false;
+                return true;
+            });
+
+            let totalIncome = 0; let totalExpense = 0; let totalReturns = 0;
+            let pmTotals = { 'Cash': 0, 'Card Used': 0, 'Card Withdrawal': 0, 'Bank Deposit': 0, 'Cheque': 0, 'Credit Card': 0, 'Others': 0 };
+
+            filteredEntries.forEach(item => {
+                if (item.type === 'income') { totalIncome += item.totalAmount; pmTotals[item.paymode] += item.totalAmount; }
+                else if (item.type === 'expense') { totalExpense += item.totalAmount; pmTotals[item.paymode] -= item.totalAmount; }
+                else if (item.type === 'return') { totalReturns += item.totalAmount; pmTotals[item.paymode] += item.totalAmount; }
+            });
+
+            document.getElementById('dash-net').innerText = `${((totalIncome + totalReturns) - totalExpense).toFixed(2)} AED`;
+            document.getElementById('dash-income').innerText = `${totalIncome.toFixed(2)} AED`;
+            document.getElementById('dash-expense').innerText = `${totalExpense.toFixed(2)} AED`;
+            document.getElementById('dash-return').innerText = `${totalReturns.toFixed(2)} AED`;
+
+            const pmDashboard = document.getElementById('pm-dashboard');
+            pmDashboard.innerHTML = '';
+            for (const [mode, balance] of Object.entries(pmTotals)) {
+                pmDashboard.innerHTML += `<div class="card" style="padding:12px; border-left-color:#7f8c8d;"><h4 style="font-size:12px; color:#7f8c8d;">${mode}</h4><div style="font-size:14px; font-weight:bold; color: ${balance >= 0 ? 'var(--secondary)' : 'var(--danger)'};">${balance.toFixed(2)} AED</div></div>`;
+            }
+
+            const tbody = document.getElementById('ledger-body');
+            const tfoot = document.getElementById('ledger-footer');
+            tbody.innerHTML = ''; tfoot.innerHTML = '';
+
+            if (filteredEntries.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="10" style="text-align:center; color:#7f8c8d;">No transactions found in this selected timeframe.</td></tr>`;
+                return;
+            }
+
+            let runningNetSum = 0; let runningVatSum = 0; let runningGrossSum = 0;
+            filteredEntries.forEach(item => {
+                const tr = document.createElement('tr');
+                let sign = ""; let classColor = "";
+                
+                if (item.type === 'return') { sign = "-"; classColor = "negative-text"; runningNetSum -= item.net; runningVatSum -= item.vat; runningGrossSum -= item.totalAmount; }
+                else if (item.type === 'expense') { runningNetSum += item.net; runningVatSum += item.vat; runningGrossSum += item.totalAmount; }
+
+                tr.innerHTML = `<td><strong>${item.date}</strong></td><td><span class="badge ${item.type}">${item.type.toUpperCase()}</span></td><td>${item.location}</td><td>${item.party}</td><td>${item.item}</td><td><small><strong>${item.paymode}</strong></small></td><td class="${classColor}">${sign}${item.net.toFixed(2)}</td><td class="${classColor}">${sign}${item.vat.toFixed(2)}</td><td class="${classColor}"><strong>${sign}${item.totalAmount.toFixed(2)}</strong></td><td class="btn-action-col"><button class="btn-action btn-edit" onclick="editEntry('${item.id}')">Edit</button><button class="btn-action btn-delete" onclick="deleteEntry('${item.id}')">Delete</button></td>`;
+                tbody.appendChild(tr);
+            });
+
+            const summaryTr = document.createElement('tr');
+            summaryTr.className = 'summary-row';
+            summaryTr.innerHTML = `<td colspan="6" style="text-align: right;">TOTAL STATEMENT EXPENSES (NET OF RETURNS):</td><td>${runningNetSum.toFixed(2)} AED</td><td>${runningVatSum.toFixed(2)} AED</td><td style="color:#111;">${runningGrossSum.toFixed(2)} AED</td><td class="btn-action-col"></td>`;
+            tfoot.appendChild(summaryTr);
+        }
+
+        // Offline Excel Data Processing Export Function
+        function exportLedgerToExcel() {
+            if(typeof XLSX === 'undefined') {
+                alert("The Excel exporter engine is still loading. Give it 2 seconds and try again!");
+                return;
+            }
+            
+            const startDate = document.getElementById('start-filter').value || 'All_History';
+            const endDate = document.getElementById('end-filter').value || 'Present';
+            
+            // Build raw array records based on filtered rows
+            let exportData = [
+                ["ELYAH DESIGN - ACCOUNTING STATEMENT REPORT"],
+                ["Date Range Filter:", `${startDate} to ${endDate}`],
+                [],
+                ["Date", "Transaction Type", "Location / Shop Source", "Supplier / Payer", "Item Description", "Payment Mode", "Net Amount (AED)", "VAT 5% (AED)", "Total Gross Amount (AED)"]
+            ];
+            
+            const startDateVal = document.getElementById('start-filter').value;
+            const endDateVal = document.getElementById('end-filter').value;
+            let targetRows = entries.filter(item => {
+                if (startDateVal && item.date < startDateVal) return false;
+                if (endDateVal && item.date > endDateVal) return false;
+                return true;
+            });
+            
+            if(targetRows.length === 0) {
+                alert("There are no entries in the current date range filter to export to Excel!");
+                return;
+            }
+            
+            let expenseTotal = 0; let vatTotal = 0; let grossTotal = 0;
+            
+            targetRows.forEach(item => {
+                let multiplier = 1;
+                if(item.type === 'return') multiplier = -1;
+                
+                let netVal = item.net * multiplier;
+                let vatVal = item.vat * multiplier;
+                let grossVal = item.totalAmount * multiplier;
+                
+                if (item.type !== 'income') {
+                    expenseTotal += netVal;
+                    vatTotal += vatVal;
+                    grossTotal += grossVal;
+                }
+                
+                exportData.push([
+                    item.date,
+                    item.type.toUpperCase(),
+                    item.location,
+                    item.party,
+                    item.item,
+                    item.paymode,
+                    netVal,
+                    vatVal,
+                    grossVal
+                ]);
+            });
+            
+            exportData.push([]);
+            exportData.push(["TOTAL EXPENSES (NET OF RETURNS):", "", "", "", "", "", expenseTotal, vatTotal, grossTotal]);
+            
+            let wb = XLSX.utils.book_new();
+            let ws = XLSX.utils.aoa_to_sheet(exportData);
+            
+            XLSX.utils.book_append_sheet(wb, ws, "Financial Statement");
+            XLSX.writeFile(wb, `Elyah_Design_Financial_Report.xlsx`);
+        }
+
+        calculateAndRender();
+    </script>
+</body>
+</html>
